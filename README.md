@@ -4,6 +4,12 @@
 
 > 依赖 DeepSeek 网页版**非官方**只读接口（cookie auth-token）与 ima 官方 OpenAPI；接口变动可能随时失效，请理性使用。
 
+## 安装
+
+- **DSH「发现」索引安装**：插件页开启实验性的「自定义插件索引」，添加索引源 `https://ik-new.github.io/dsh-chat-knowledge/market/index.json`（本仓库 `market/` 目录发布为 GitHub Pages 后）。
+- **手动安装**：`git clone` 本仓库后，在 DSH profile 里以本地路径安装（`dsh plugin add <目录>`）。
+- 本仓库带 `dsh-plugin` 采集关键词与 GitHub topic，会被社区目录（如 dsh-plugin-shop）自动收录。
+
 ## 开源协议
 
 [Apache-2.0](LICENSE) — 可自由使用、修改、商用；需保留版权声明与修改说明，含明示专利授权。
