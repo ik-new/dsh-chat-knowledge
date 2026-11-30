@@ -3,6 +3,7 @@
   "version": "0.1.3",
   "description": "知识汇总：把 DeepSeek 网页版对话沉淀成知识卡片，同步到 ima 知识库",
   "type": "module",
+  "icon": "./icon/knowledge.svg",
   "main": "./lib/index.js",
   "exports": {
     ".": "./lib/index.js",
@@ -14,6 +15,18 @@
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
+    },
+    "catalog": {
+      "category": "workflow",
+      "summary": {
+        "en": "Distill durable knowledge from DeepSeek web chats into knowledge cards, then import approved cards into an ima knowledge base. Side-panel workspace, incremental runs, browser-assisted login.",
+        "zh": "把 DeepSeek 网页版对话提炼成知识卡片，确认后按分类导入 ima 知识库。侧边栏独立工作区，支持增量总结、浏览器登录取凭证、每日定时。"
+      },
+      "capabilities": ["llm", "credentials", "storageDomain", "schedule", "tools", "remote-api", "network:chat.deepseek.com", "network:ima.qq.com"]
+    },
+    "compatibility": {
+      "dsh": ">=0.2.0-0 <0.3.0-0",
+      "profiles": ["web"]
     },
     "client": {
       "platform": "web",
@@ -44,6 +57,32 @@
   "engines": {
     "node": ">=20"
   },
-  "keywords": ["deepseek", "ima", "knowledge", "dsh", "dsh-plugin"],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ik-new/dsh-chat-knowledge.git"
+  },
+  "homepage": "https://github.com/ik-new/dsh-chat-knowledge#readme",
+  "bugs": {
+    "url": "https://github.com/ik-new/dsh-chat-knowledge/issues"
+  },
+  "author": "ik-new",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "dsh-bundle",
+    "deepseek",
+    "deepseek-harness",
+    "chat-deepseek",
+    "ima",
+    "ima-openapi",
+    "knowledge-base",
+    "knowledge-management",
+    "knowledge-card",
+    "summarization",
+    "memory",
+    "知识管理",
+    "知识卡片",
+    "知识汇总"
+  ],
   "license": "Apache-2.0"
 }
