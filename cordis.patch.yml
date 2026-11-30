@@ -1,0 +1,5 @@
+# 知识汇总（dsh-chat-knowledge）— Cordis 插件注册补丁
+# 由 DeepSeek Harness 的插件安装器读取：把本插件插入插件图。
+- insert:
+    - id: dsh-chat-knowledge
+      name: 'dsh-chat-knowledge'
