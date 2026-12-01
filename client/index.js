@@ -129,6 +129,7 @@ window.__ModuleLoader__.load({
 				'chatKnowledge/searchKnowledgeBases': direct1,
 				'chatKnowledge/listImportLogs': direct0,
 				'chatKnowledge/clearImportLogs': direct0,
+				'chatKnowledge/setCardBucket': direct1,
 			},
 		}, z);
 		const ZERO_ARG = new Set(['getStatus', 'listModels', 'clearDsToken', 'cancelRun', 'testConnections', 'runSummary', 'startDsLogin', 'getDsLogin', 'cancelDsLogin', 'resetMarks', 'listImportLogs', 'clearImportLogs']);
@@ -175,6 +176,9 @@ window.__ModuleLoader__.load({
 				test: '测试连接', save: '保存', saved: '已保存', ok: '正常', fail: '失败',
 				lastRun: '上次总结', never: '从未', ok2: '完成',
 				newCount: '本次新增候选',
+				bucketAll: '全部去向', bucketKnowledge: '知识库', bucketMaterial: '素材库',
+				toKnowledge: '改为知识库', toMaterial: '改为素材库', batchBucket: '改判去向',
+				matKbName: '素材库（可选）', matKbHelp: '绑定后：AI 提炼时给每张卡判定去向——可直接引用的具体素材进素材库，可长期复用的知识进知识库；卡片上可人工改判。不绑定则全部进知识库。', matKbNone: '未绑定（不分流，全部进知识库）',
 			},
 			en: {
 				panel: 'Knowledge', title: 'Knowledge Hub',
@@ -202,6 +206,9 @@ window.__ModuleLoader__.load({
 				test: 'Test', save: 'Save', saved: 'Saved', ok: 'OK', fail: 'Failed',
 				lastRun: 'Last run', never: 'Never', ok2: 'done',
 				newCount: 'new candidates',
+				bucketAll: 'All buckets', bucketKnowledge: 'Knowledge', bucketMaterial: 'Material',
+				toKnowledge: '→ Knowledge', toMaterial: '→ Material', batchBucket: 'Reassign bucket',
+				matKbName: 'Material KB (optional)', matKbHelp: 'Once bound: the AI assigns each card a bucket at extraction — concrete material goes to the material KB, durable knowledge to the knowledge KB; you can reassign on cards. Unbound = everything to the knowledge KB.', matKbNone: 'Not bound (no split, everything to the knowledge KB)',
 			},
 		};
 
@@ -235,6 +242,7 @@ window.__ModuleLoader__.load({
 .ck-badge-layer{background:color-mix(in srgb,var(--dsw-alias-state-success-primary,#3faf7e) 14%,transparent);color:var(--dsw-alias-state-success-primary,#3faf7e)}
 .ck-badge-st-imported{background:color-mix(in srgb,var(--dsw-alias-state-success-primary,#3faf7e) 14%,transparent);color:var(--dsw-alias-state-success-primary,#3faf7e)}
 .ck-badge-st-dismissed{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary)}
+.ck-badge-bucket{background:color-mix(in srgb,var(--dsw-alias-state-warn-primary,#d99a2b) 16%,transparent);color:var(--dsw-alias-state-warn-primary,#d99a2b)}
 .ck-card-src{font-size:11px;color:var(--dsw-alias-label-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ck-card-foot{display:flex;gap:8px;font-size:11px;color:var(--dsw-alias-label-secondary)}
 .ck-card-foot .ck-mini{cursor:pointer;border:none;background:none;color:var(--dsw-alias-brand-primary,#4d6bfe);padding:0}
@@ -336,7 +344,7 @@ window.__ModuleLoader__.load({
 		// ────────────── 应用启动 ──────────────
 		// 临时自诊断：把各阶段进度 POST 回 Host（/dsh-chat-knowledge/diag），
 		// 用 knowledge_summary(action="diag") 读回。验证完成后删除 diag()。
-		const diagBuild = 'C14';
+		const diagBuild = 'C15';
 		let diagSeq = 0;
 		const diag = (stage, detail) => {
 			try {
@@ -401,7 +409,7 @@ window.__ModuleLoader__.load({
 			const state = {
 				status: null, cards: [], detail: null, detailLoading: false,
 				settingsOpen: false, error: '', busy: false,
-				filter: { layer: '', domain: '', status: 'candidate' },
+				filter: { layer: '', domain: '', status: 'candidate', bucket: '' },
 				selected: new Set(),
 			};
 			const emit = () => { rev += 1; listeners.forEach((f) => f()); };
@@ -527,6 +535,7 @@ window.__ModuleLoader__.load({
 			const visible = snap.cards.filter((c) =>
 				(!face.state.filter.layer || c.layer === face.state.filter.layer)
 				&& (!face.state.filter.domain || c.domain === face.state.filter.domain)
+				&& (!face.state.filter.bucket || (c.bucket ?? 'knowledge') === face.state.filter.bucket)
 				&& (!face.state.filter.status || c.status === face.state.filter.status));
 			const sel = face.state.selected;
 			const selectedVisible = visible.filter((c) => sel.has(c.id));
@@ -586,6 +595,10 @@ window.__ModuleLoader__.load({
 					h('select', { value: face.state.filter.domain, onChange: (e) => face.setFilter({ domain: e.target.value }) },
 						h('option', { value: '' }, face.t('domainAll')),
 						...domains.map((d) => h('option', { key: d, value: d }, d))),
+					h('select', { value: face.state.filter.bucket, onChange: (e) => face.setFilter({ bucket: e.target.value }) },
+						h('option', { value: '' }, face.t('bucketAll')),
+						h('option', { value: 'knowledge' }, face.t('bucketKnowledge')),
+						h('option', { value: 'material' }, face.t('bucketMaterial'))),
 				),
 				h('div', { className: 'ck-grid' },
 					visible.length === 0 ? h('div', { className: 'ck-empty' }, face.t('noCards')) : null,
@@ -604,6 +617,14 @@ window.__ModuleLoader__.load({
 						className: 'ck-btn', disabled: face.state.busy,
 						onClick: () => void face.batchOp([...candSel].map((c) => c.id), 'dismiss'),
 					}, face.t('batchDismiss')) : null,
+					candSel.some((c) => (c.bucket ?? 'knowledge') === 'knowledge') ? h('button', {
+						className: 'ck-btn', disabled: face.state.busy,
+						onClick: () => void face.act(face.remote.setCardBucket({ ids: [...candSel].map((c) => c.id), bucket: 'material' }), () => face.refresh()),
+					}, face.t('toMaterial')) : null,
+					candSel.some((c) => (c.bucket ?? 'knowledge') === 'material') ? h('button', {
+						className: 'ck-btn', disabled: face.state.busy,
+						onClick: () => void face.act(face.remote.setCardBucket({ ids: [...candSel].map((c) => c.id), bucket: 'knowledge' }), () => face.refresh()),
+					}, face.t('toKnowledge')) : null,
 					h('button', {
 						className: 'ck-btn', disabled: face.state.busy,
 						onClick: () => { if (window.confirm(face.t('confirmDel').replace('{n}', String(selectedVisible.length)))) void face.batchOp([...selectedVisible].map((c) => c.id), 'delete'); },
@@ -631,6 +652,7 @@ window.__ModuleLoader__.load({
 				h('div', { className: 'ck-badges' },
 					h('span', { className: 'ck-badge ck-badge-layer' }, card.layer),
 					h('span', { className: 'ck-badge' }, card.domain),
+					(card.bucket ?? 'knowledge') === 'material' ? h('span', { className: 'ck-badge ck-badge-bucket' }, face.t('bucketMaterial')) : null,
 					card.status === 'imported' ? h('span', { className: 'ck-badge ck-badge-st-imported' }, face.t('stImported')) : null,
 					card.status === 'dismissed' ? h('span', { className: 'ck-badge ck-badge-st-dismissed' }, face.t('stDismissed')) : null,
 					...(card.tags ?? []).map((tag) => h('span', { key: tag, className: 'ck-badge ck-badge-st-dismissed' }, `#${tag}`))),
@@ -660,13 +682,14 @@ window.__ModuleLoader__.load({
 							h('div', { className: 'ck-badges', style: { marginBottom: 10 } },
 								h('span', { className: 'ck-badge ck-badge-layer' }, card.layer),
 								h('span', { className: 'ck-badge' }, card.domain),
+								(card.bucket ?? 'knowledge') === 'material' ? h('span', { className: 'ck-badge ck-badge-bucket' }, face.t('bucketMaterial')) : null,
 								...(card.tags ?? []).map((tag) => h('span', { key: tag, className: 'ck-badge ck-badge-st-dismissed' }, `#${tag}`))),
 							(card.sources ?? []).length ? h('div', { style: { marginBottom: 10 } },
 								h('span', { style: { fontSize: 12, opacity: .6 } }, `${face.t('detailSources')}: `),
 								...(card.sources ?? []).map((s) => h('span', { key: s.messageId + s.sessionId, className: 'ck-src' }, `《${s.sessionTitle}》`))) : null,
 							h(Markdown, { text: card.body }),
 							card.status === 'imported' ? h('div', { className: 'ck-msg', style: { marginTop: 14 } }, `✓ ${face.t('detailImported')}`) : null,
-							card.status === 'candidate' ? h('div', { style: { marginTop: 14 } },
+							card.status === 'candidate' ? h('div', { style: { marginTop: 14, display: 'flex', gap: 8 } },
 								h('button', {
 									className: 'ck-btn ck-btn-primary',
 									disabled: face.state.busy,
@@ -674,7 +697,11 @@ window.__ModuleLoader__.load({
 										if (res && res.started === false) { face.setError(res.message || face.t('fail')); return; }
 										face.setError(''); face.showImport(); face.closeDetail(); void face.refresh();
 									}),
-								}, face.t('importSel'))) : null))));
+								}, face.t('importSel')),
+								h('button', {
+									className: 'ck-btn', disabled: face.state.busy,
+									onClick: () => void face.act(face.remote.setCardBucket({ ids: [card.id], bucket: (card.bucket ?? 'knowledge') === 'material' ? 'knowledge' : 'material' }), () => face.refresh()),
+								}, (card.bucket ?? 'knowledge') === 'material' ? face.t('toKnowledge') : face.t('toMaterial'))) : null))));
 		}
 
 		// ────────────── 设置抽屉 ──────────────
@@ -686,6 +713,7 @@ window.__ModuleLoader__.load({
 			const [ds, setDs] = useState('');
 			const [ima, setIma] = useState({ clientId: '', apiKey: '' });
 			const [kb, setKb] = useState({ name: s.kbName ?? '', results: null, searching: false });
+			const [matKb, setMatKb] = useState({ name: s.matKbName ?? '', results: null, searching: false });
 			const [models, setModels] = useState(null);
 			const [logs, setLogs] = useState(null);
 			const [openLog, setOpenLog] = useState('');
@@ -776,7 +804,7 @@ window.__ModuleLoader__.load({
 								h('b', null, face.t('kbName')),
 								h('div', { className: 'ck-help' }, s.kbId ? `${face.t('kbBound')}: ${s.kbName}` : face.t('kbNone')),
 								h('div', { className: 'ck-row' },
-									h('input', { type: 'text', style: { flex: 1 }, value: kb.name, onChange: (e) => setKb({ ...kb, name: e.target.value }) }),
+									h('input', { type: 'text', style: { flex: 1 }, value: kb.name, placeholder: s.kbName || '', onChange: (e) => setKb({ ...kb, name: e.target.value }) }),
 									h('button', {
 										className: 'ck-btn', disabled: kb.searching,
 										onClick: () => {
@@ -791,8 +819,35 @@ window.__ModuleLoader__.load({
 									kb.results.length === 0 ? h('div', { className: 'ck-help' }, kb.note || '—') : null,
 									...kb.results.map((item) => h('div', {
 										key: item.id, className: 'ck-kbitem',
-										onClick: () => void face.act(face.remote.saveSettings({ patch: { kbId: item.id, kbName: item.name } }), async () => { say({ text: `${face.t('saved')} — ${item.name}` }); return face.refresh(); }),
-									}, `${item.name}（${item.id}）`))) : null))
+										onClick: () => void face.act(face.remote.saveSettings({ patch: { kbId: item.id, kbName: item.name } }), async () => { setKb((k) => ({ ...k, results: null, name: '' })); say({ text: `${face.t('saved')} — ${item.name}` }); return face.refresh(); }),
+									}, `${item.name}（${item.id}）`))) : null),
+							h('div', { className: 'ck-field' },
+								h('b', null, face.t('matKbName')),
+								h('div', { className: 'ck-help' }, s.matKbId ? `${face.t('kbBound')}: ${s.matKbName}` : face.t('matKbNone')),
+								h('div', { className: 'ck-help' }, face.t('matKbHelp')),
+								h('div', { className: 'ck-row' },
+									h('input', { type: 'text', style: { flex: 1 }, value: matKb.name, placeholder: s.matKbName || '', onChange: (e) => setMatKb({ ...matKb, name: e.target.value }) }),
+									h('button', {
+										className: 'ck-btn', disabled: matKb.searching,
+										onClick: () => {
+											setMatKb((k) => ({ ...k, searching: true }));
+											void face.remote.searchKnowledgeBases({ name: matKb.name.trim() }).then((r) => {
+												const v = unwrapEnvelope(r);
+												setMatKb((k) => ({ ...k, searching: false, results: v?.items ?? [], note: v?.message ?? '' }));
+											}, (e) => { setMatKb((k) => ({ ...k, searching: false, results: [], note: String(e?.message ?? e) })); });
+										},
+									}, matKb.name.trim() ? face.t('kbBind') : face.t('kbSearchAll'))),
+								matKb.results ? h('div', { className: 'ck-kblist' },
+									matKb.results.length === 0 ? h('div', { className: 'ck-help' }, matKb.note || '—') : null,
+									...matKb.results.map((item) => h('div', {
+										key: item.id, className: 'ck-kbitem',
+										onClick: () => void face.act(face.remote.saveSettings({ patch: { matKbId: item.id, matKbName: item.name } }), async () => { setMatKb((k) => ({ ...k, results: null, name: '' })); say({ text: `${face.t('saved')} — ${item.name}` }); return face.refresh(); }),
+									}, `${item.name}（${item.id}）`))) : null),
+							h('div', { className: 'ck-row' },
+								s.matKbId ? h('button', {
+									className: 'ck-btn',
+									onClick: () => void face.act(face.remote.saveSettings({ patch: { matKbId: '', matKbName: '' } }), async () => { say({ text: `${face.t('matKbName')} ×` }); return face.refresh(); }),
+								}, `× ${face.t('matKbName')}`) : null))
 						: null,
 						tab === 'run' ? h('div', { className: 'ck-form' },
 							h('div', { className: 'ck-field' },
